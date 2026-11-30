@@ -33,13 +33,61 @@ def _sgf_to_gtp(sgf_coord: str, board_size: int = 19) -> Optional[str]:
     return f'{_GTP_COLS[col_idx]}{gtp_row}'
 
 
+# Setup-stone properties (AB/AW) with all their values. The lookbehind keeps
+# e.g. a hypothetical 'XAB' from matching; values hold coords only, so a
+# plain [^\]] is enough here.
+_SETUP_RE = re.compile(r'(?<![A-Za-z])(AB|AW)((?:\s*\[[^\]]*\])+)')
+_VALUE_RE = re.compile(r'\[([^\]]*)\]')
+_FIRST_MOVE_RE = re.compile(r';\s*[BW]\[')
+
+
+def _expand_point_list(value: str, board_size: int) -> List[str]:
+    """One AB/AW value → GTP points. Handles FF[4] compressed rectangles
+    ('aa:cc' = every point from a1-corner to c3-corner)."""
+    if ':' in value:
+        a, b = value.split(':', 1)
+        if len(a) != 2 or len(b) != 2:
+            return []
+        c0, c1 = sorted((ord(a[0]), ord(b[0])))
+        r0, r1 = sorted((ord(a[1]), ord(b[1])))
+        coords = [chr(c) + chr(r) for c in range(c0, c1 + 1) for r in range(r0, r1 + 1)]
+    else:
+        coords = [value]
+    out = []
+    for c in coords:
+        gtp = _sgf_to_gtp(c, board_size)
+        if gtp is not None and gtp != 'pass':
+            out.append(gtp)
+    return out
+
+
+def extract_initial_stones(sgf: str, board_size: int = 19) -> List[List[str]]:
+    """Setup stones (AB/AW) placed before the first move — handicap stones
+    and any other set-up position — as [[color, gtp], ...] for KataGo's
+    'initialStones'. Setup properties after the first move are ignored
+    (the move list can't express them)."""
+    first = _FIRST_MOVE_RE.search(sgf)
+    head = sgf[:first.start()] if first else sgf
+    stones: List[List[str]] = []
+    seen = set()
+    for m in _SETUP_RE.finditer(head):
+        color = 'B' if m.group(1) == 'AB' else 'W'
+        for v in _VALUE_RE.findall(m.group(2)):
+            for gtp in _expand_point_list(v.strip(), board_size):
+                if gtp not in seen:
+                    seen.add(gtp)
+                    stones.append([color, gtp])
+    return stones
+
+
 def extract_moves_for_analysis(sgf: str) -> Optional[Dict]:
     """Parse an SGF string and return a dict ready for the KataGo analysis JSON protocol.
 
     Returns None if no moves are found.
 
     Returned dict keys:
-        moves       — List of [color, gtp_coord] pairs, e.g. [['B','Q16'],['W','D4'],...]
+        initial_stones — Setup stones (handicap etc.), [[color, gtp_coord], ...]
+        moves      — List of [color, gtp_coord] pairs, e.g. [['B','Q16'],['W','D4'],...]
         board_size  — int (default 19)
         komi        — float (default 6.5)
         rules       — str ('chinese' | 'japanese' | 'korean' | 'aga'), default 'chinese'
@@ -80,6 +128,7 @@ def extract_moves_for_analysis(sgf: str) -> Optional[Dict]:
         return None
 
     return {
+        'initial_stones': extract_initial_stones(sgf, board_size),
         'moves': moves,
         'board_size': board_size,
         'komi': komi,
