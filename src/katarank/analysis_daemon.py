@@ -309,7 +309,7 @@ class AnalysisDaemon:
         n_turns = len(params['moves']) + 1   # include empty-board turn 0
         turns = [n_turns - 1] if last_only else list(range(n_turns))
         query = {
-            'initialStones':    [],
+            'initialStones':    params['initial_stones'],
             'moves':            params['moves'],
             'rules':            params['rules'],
             'komi':             params['komi'],
@@ -367,7 +367,7 @@ class AnalysisDaemon:
 
         moves = list(params['moves'][:turn]) + list(extra_moves or [])
         query = {
-            'initialStones':  [],
+            'initialStones':  params['initial_stones'],
             'moves':          moves,
             'rules':          params['rules'],
             'komi':           params['komi'],

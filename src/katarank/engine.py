@@ -347,7 +347,7 @@ class KataGoEngine:
         n_turns = len(params['moves']) + 1
         query = {
             'id': 'ownership-oneshot',
-            'initialStones': [],
+            'initialStones': params['initial_stones'],
             'moves':         params['moves'],
             'rules':         params['rules'],
             'komi':          params['komi'],
