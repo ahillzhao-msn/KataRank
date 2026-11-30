@@ -80,6 +80,25 @@ def extract_initial_stones(sgf: str, board_size: int = 19) -> List[List[str]]:
     return stones
 
 
+_MOVE_NUMBER_RE = re.compile(r';\s*([BW])\[([a-t]{0,2})\]')
+
+
+def move_numbers_by_color(sgf: str) -> Dict[str, List[int]]:
+    """1-based SGF move numbers of each side's non-pass moves, in order.
+
+    batch_analysis emits one record per evaluated (non-pass) move, split by
+    color; the i-th Black record belongs to move ``out['B'][i]``. Passes
+    count toward the numbering (GOPredict numbers moves the same way) but
+    get no entry. Handles White-first (handicap) games, which a strict
+    B/W alternation would shift by one.
+    """
+    out: Dict[str, List[int]] = {'B': [], 'W': []}
+    for n, m in enumerate(_MOVE_NUMBER_RE.finditer(sgf), start=1):
+        if m.group(2) not in ('', 'tt'):
+            out[m.group(1)].append(n)
+    return out
+
+
 def extract_moves_for_analysis(sgf: str) -> Optional[Dict]:
     """Parse an SGF string and return a dict ready for the KataGo analysis JSON protocol.
 
