@@ -603,6 +603,32 @@ def _review_from_stream(
     return outputs
 
 
+def _renumber_from_sgf(output: ReviewOutput, sgf: str) -> None:
+    """Replace _move_records' Black-first alternation numbering with the
+    SGF's real move numbers (White-first handicap games, passes).
+
+    Each side's records are already in that side's move order, so the i-th
+    record of a color takes that color's i-th non-pass move number. Left
+    as-is when the SGF has fewer moves of a color than records (a parse
+    mismatch — better the old numbering than a misaligned one).
+    """
+    from katarank._sgf_parse import move_numbers_by_color
+
+    numbers = move_numbers_by_color(sgf)
+    moves = output.get('moves') or []
+    by_color: Dict[str, list] = {'B': [], 'W': []}
+    for rec in moves:
+        by_color[rec['color']].append(rec)
+    if any(len(recs) > len(numbers[c]) for c, recs in by_color.items()):
+        logging.getLogger(__name__).warning(
+            'review: SGF/record count mismatch, keeping alternation numbering')
+        return
+    for c, recs in by_color.items():
+        for rec, n in zip(recs, numbers[c]):
+            rec['move_no'] = n
+    moves.sort(key=lambda r: r['move_no'])
+
+
 def run_review_files(
     engine, inf_workflow: Optional[InferenceWorkflow],
     paths: List[str], mode: str = 'lite', min_moves: int = 10,
@@ -613,6 +639,11 @@ def run_review_files(
         inf_workflow,
     )
     _attach_metadata_from_files(outputs, paths)
+    for out, path in zip(outputs, paths):
+        try:
+            _renumber_from_sgf(out, Path(path).read_text(encoding='utf-8', errors='replace'))
+        except OSError:
+            pass
     return outputs
 
 
@@ -634,6 +665,8 @@ def run_review_strings(
         inf_workflow,
     )
     _attach_metadata_from_strings(outputs, strings)
+    for out, sgf in zip(outputs, strings):
+        _renumber_from_sgf(out, sgf)
 
     if include_ownership:
         for out, sgf in zip(outputs, strings):
